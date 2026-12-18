@@ -2,32 +2,31 @@
 
 Ask a free model for a second opinion, review several files in parallel, generate tests, or delegate a change to an isolated cloud sandbox. The server runs on your machine over stdio. It sends tool arguments to [FreeAI](https://www.freeai.com) using your API token.
 
+[npm](https://www.npmjs.com/package/freeai-mcp) · [Official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.cheaper-inference%2Ffreeai-mcp/versions/latest) · [Releases](https://github.com/cheaper-inference/freeai-mcp/releases)
+
 ## Connect Claude Code
 
 Use Node.js 22.14 or newer. Create a [FreeAI API token](https://www.freeai.com/settings/api) and set `FREEAI_API_KEY` in the environment that starts your MCP client. Keep the token out of prompts, shell history and shared project configuration.
 
-From a checkout of this repository, install the dependencies and register FreeAI in your user configuration.
+Run these commands in Bash or Zsh. Keep the single quotes so Claude Code stores a reference to the variable and reads the token at startup.
 
 ```sh
-npm ci --ignore-scripts
-claude mcp add --scope user --transport stdio freeai -- node "$PWD/src/index.mjs"
+claude mcp add --scope user --env 'FREEAI_API_KEY=${FREEAI_API_KEY}' --transport stdio freeai -- npx -y freeai-mcp@0.1.0
 claude mcp get freeai
 ```
 
-Start Claude Code from the environment with the key. Ask it to call `freeai_list_models` and then `freeai_ask` with a short test prompt. Discovery works without a key. Tool calls require one.
-
-After verifying that the official release is on npm, the equivalent pinned command is `npx -y freeai-mcp@0.1.0`. Only install a package whose publisher and repository you have verified.
+Look for `Connected`. Start Claude Code from the environment with the key and ask it to call `freeai_list_models`, then `freeai_ask` with a short test prompt. Discovery works without a key. Tool calls require one.
 
 ## Other MCP clients
 
-Use this entry for clients that accept `mcpServers`. Set the absolute path to the installed entry point. Supply `FREEAI_API_KEY` through the client's environment or secret settings. Some desktop apps do not inherit variables from your terminal.
+Use this entry for clients that accept `mcpServers`. Supply `FREEAI_API_KEY` through the client's environment or secret settings. Some desktop apps do not inherit variables from your terminal.
 
 ```json
 {
   "mcpServers": {
     "freeai": {
-      "command": "node",
-      "args": ["/absolute/path/to/freeai-mcp/src/index.mjs"]
+      "command": "npx",
+      "args": ["-y", "freeai-mcp@0.1.0"]
     }
   }
 }
@@ -72,8 +71,9 @@ A task can inspect and edit ordinary UTF-8 files in its own checkout. The model 
 - For `context_length_exceeded`, send a smaller excerpt or use a model with a larger context window.
 - If a submission times out, reuse the returned `request_id` to avoid starting a duplicate.
 
-Run `npm test` for offline protocol and release checks. They start the actual stdio process with simulated API responses and need no credentials.
+## Run from source
 
+From a checkout of this repository, run `npm ci --ignore-scripts` and then `node src/index.mjs` to start the stdio server. Run `npm test` for offline protocol and release checks. They start the actual stdio process with simulated API responses and need no credentials.
 
 ## License
 
