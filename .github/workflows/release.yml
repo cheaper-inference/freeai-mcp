@@ -1,0 +1,79 @@
+name: Release FreeAI MCP
+
+# This workflow is inert in the app repo. It travels with the standalone package.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact version from package.json, without a leading v
+        type: string
+        required: true
+      publish_npm:
+        description: Publish to npm using trusted publishing. Leave off for an existing npm release.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: freeai-mcp-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'cheaper-inference/freeai-mcp' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+      PUBLISHER_VERSION: v1.8.1
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 24
+      - name: Verify package identity, test and pack
+        run: |
+          set -euo pipefail
+          test "$(node -p 'require("./package.json").name')" = freeai-mcp
+          test "$(node -p 'require("./package.json").version')" = "$RELEASE_VERSION"
+          npm ci --ignore-scripts
+          npm test
+          npm pack --ignore-scripts --json > "$RUNNER_TEMP/pack.json"
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6
+      - name: Verify the MCP Registry publisher
+        run: |
+          set -euo pipefail
+          archive=mcp-publisher_linux_amd64.tar.gz
+          base="https://github.com/modelcontextprotocol/registry/releases/download/$PUBLISHER_VERSION"
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "$base/$archive"
+          curl -fsSLO "$base/$archive.sigstore.json"
+          cosign verify-blob --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/$PUBLISHER_VERSION" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" "$archive"
+          tar -xzf "$archive" mcp-publisher
+      - name: Publish the reviewed tarball to npm
+        if: inputs.publish_npm
+        run: npm publish "$(jq -er '.[0].filename' "$RUNNER_TEMP/pack.json")" --access public --ignore-scripts
+      - name: Confirm the npm tarball before publishing metadata
+        run: |
+          set -euo pipefail
+          expected="$(jq -er '.[0].integrity' "$RUNNER_TEMP/pack.json")"
+          for attempt in {1..8}; do
+            actual="$(npm view "freeai-mcp@$RELEASE_VERSION" dist.integrity --prefer-online || true)"
+            if [[ "$actual" = "$expected" ]]; then exit 0; fi
+            sleep 10
+          done
+          echo "No matching npm artifact. Check the published version and contents."
+          exit 1
+      - name: Register the verified npm version
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/mcp-publisher" login github-oidc
+          "$RUNNER_TEMP/mcp-publisher" publish
