@@ -1,0 +1,38 @@
+name: Verify and attach FreeAI MCP v0.1.0
+on:
+  push:
+    branches: [release/github-v0.1.0]
+permissions:
+  contents: write
+jobs:
+  attach:
+    if: github.repository == 'cheaper-inference/freeai-mcp'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 12f7e6a2917122b8ab9513d762a5c3a77eab1051
+          persist-credentials: false
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 24
+      - name: Reproduce the tested package
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "12f7e6a2917122b8ab9513d762a5c3a77eab1051"
+          npm pack --ignore-scripts
+          echo "54410db2ce3ce7d2c6c856c0ab79065f06afe55d8578a9b3a009f7b3c76ee9ba  freeai-mcp-0.1.0.tgz" | sha256sum --check
+      - name: Upload only to the empty v0.1.0 draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release="repos/cheaper-inference/freeai-mcp/releases/488273476"
+          gh api "$release" | jq -e '.draft and .tag_name == "v0.1.0" and .target_commitish == "main" and (.assets | length == 0)'
+          gh api repos/cheaper-inference/freeai-mcp/commits/main | jq -e '.sha == "12f7e6a2917122b8ab9513d762a5c3a77eab1051"'
+          curl --fail-with-body --silent --show-error \
+            -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/gzip" \
+            --data-binary @freeai-mcp-0.1.0.tgz \
+            "https://uploads.github.com/$release/assets?name=freeai-mcp-0.1.0.tgz" \
+            | jq -e '.state == "uploaded" and .name == "freeai-mcp-0.1.0.tgz" and .size == 7935 and .digest == "sha256:54410db2ce3ce7d2c6c856c0ab79065f06afe55d8578a9b3a009f7b3c76ee9ba"'
