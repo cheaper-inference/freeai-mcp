@@ -58,7 +58,7 @@ The default model is `auto/coding:free`. Use the IDs returned by `freeai_list_mo
 
 ## Find a developer service
 
-This tool is available in the source checkout. The published 0.1.0 package shown above has the original eight tools. To run the new version from this repository with Node.js 22.14 or newer, use a separate client entry.
+This tool is available in the source checkout of `freeai-mcp@0.2.0`. The published 0.1.0 package shown above has the original eight tools. To run the new version from this repository with Node.js 22.14 or newer, use a separate client entry.
 
 ```sh
 npm ci --ignore-scripts
