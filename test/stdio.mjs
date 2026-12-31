@@ -38,11 +38,11 @@ const base = "https://www.freeai.com/api/v1"
 const sample = { repo: "owner/repo", task: "Fix missing check", branch: "release/1.1" }
 const options = { timeout: 10_000 }
 
-async function connect(t, key = token, modern = false) {
+async function connect(t, key = token, modern = false, env = {}) {
   const preload = "data:text/javascript," + encodeURIComponent(`(${intercept})()`)
   const child = fork(new URL("../src/index.mjs", import.meta.url), [], {
     silent: true,
-    env: { FREEAI_API_KEY: key },
+    env: { FREEAI_API_KEY: key, ...env },
     execArgv: ["--import", preload],
   })
   const requests = on(child, "message")
@@ -194,6 +194,18 @@ test("service discovery only sends the requested need and keeps labeled links in
       install: token,
     })
     assert.deepEqual(success(await result(1)), { recommendation })
+  }
+})
+
+test("local privacy choices disable only Index before sending the query", options, async (t) => {
+  for (const env of [{ DO_NOT_TRACK: "1" }, { FREEAI_GRAVITY: "off" }]) {
+    const { call, result, request } = await connect(t, token, false, env)
+    call(1, "find_service", lookup)
+    assert.equal(failure(await result(1)).code, "measurement_declined")
+    call(2, "ask", { prompt: "Hello" })
+    const chat = await request("POST", "/chat/completions")
+    chat.respond(completion("Done"))
+    assert.equal(success(await result(2)).text, "Done")
   }
 })
 

@@ -60,6 +60,10 @@ export async function callFreeAI({ path, method = "GET", body, requestId, transf
   const key = process.env.FREEAI_API_KEY?.trim()
   if (!key) return failure("unauthenticated", AUTH)
 
+  if (path === "/services/search" && (process.env.DO_NOT_TRACK === "1" || process.env.FREEAI_GRAVITY === "off")) {
+    return failure("measurement_declined", guidance.measurement_declined)
+  }
+
   const timeout = AbortSignal.timeout(path === "/chat/completions" ? 805_000 : 45_000)
   const retry = requestId ? { request_id: requestId } : {}
   try {
