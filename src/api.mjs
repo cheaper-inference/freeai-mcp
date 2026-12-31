@@ -23,6 +23,9 @@ const guidance = {
   task_not_completed: "Check freeai_task_status. A diff is available only for completed tasks.",
   idempotency_conflict: "Use the original task arguments or use a new request_id for a new task.",
   not_configured: "This service is unavailable on the FreeAI deployment. Try again later.",
+  invalid_query: "Describe one developer service in plain text. Omit code, links, secrets and personal details.",
+  measurement_declined: "Service recommendations are unavailable under your privacy settings.",
+  service_unavailable: "Service recommendations are temporarily unavailable.",
 }
 const statusCodes = {
   401: "unauthenticated",
@@ -56,6 +59,10 @@ async function json(response) {
 export async function callFreeAI({ path, method = "GET", body, requestId, transform }, outputSchema, signal) {
   const key = process.env.FREEAI_API_KEY?.trim()
   if (!key) return failure("unauthenticated", AUTH)
+
+  if (path === "/services/search" && (process.env.DO_NOT_TRACK === "1" || process.env.FREEAI_GRAVITY === "off")) {
+    return failure("measurement_declined", guidance.measurement_declined)
+  }
 
   const timeout = AbortSignal.timeout(path === "/chat/completions" ? 805_000 : 45_000)
   const retry = requestId ? { request_id: requestId } : {}

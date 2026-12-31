@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.cheaper-inference/freeai-mcp",
   "title": "FreeAI",
-  "description": "Ask free models, review code in parallel, generate tests and delegate isolated coding tasks.",
-  "version": "0.1.0",
+  "description": "Ask free models, review code, generate tests, delegate coding tasks and find developer services.",
+  "version": "0.2.0",
   "websiteUrl": "https://www.freeai.com",
   "repository": {
     "url": "https://github.com/cheaper-inference/freeai-mcp",
@@ -13,7 +13,7 @@
     {
       "registryType": "npm",
       "identifier": "freeai-mcp",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "transport": { "type": "stdio" },
       "environmentVariables": [
         {

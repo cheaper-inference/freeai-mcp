@@ -38,11 +38,11 @@ const base = "https://www.freeai.com/api/v1"
 const sample = { repo: "owner/repo", task: "Fix missing check", branch: "release/1.1" }
 const options = { timeout: 10_000 }
 
-async function connect(t, key = token, modern = false) {
+async function connect(t, key = token, modern = false, env = {}) {
   const preload = "data:text/javascript," + encodeURIComponent(`(${intercept})()`)
   const child = fork(new URL("../src/index.mjs", import.meta.url), [], {
     silent: true,
-    env: { FREEAI_API_KEY: key },
+    env: { FREEAI_API_KEY: key, ...env },
     execArgv: ["--import", preload],
   })
   const requests = on(child, "message")
@@ -126,7 +126,7 @@ function failure(result) {
 }
 
 test(
-  "discovery works before authentication and lists only the eight documented tools",
+  "discovery works before authentication and lists only the nine documented tools",
   options,
   async (t) => {
     const { send, result, call } = await connect(t, "")
@@ -136,6 +136,7 @@ test(
       "freeai_ask",
       "freeai_cancel_task",
       "freeai_delegate_task",
+      "freeai_find_service",
       "freeai_get_diff",
       "freeai_list_models",
       "freeai_review_code",
@@ -146,20 +147,94 @@ test(
       assert.equal(tool.inputSchema.additionalProperties, false)
       assert.ok(tool.outputSchema)
     }
+    const search = tools.find(({ name }) => name === "freeai_find_service")
+    assert.match(search.description, /Gravity Index/)
+    assert.match(search.description, /sponsored/)
+    assert.deepEqual(Object.keys(search.inputSchema.properties), ["query"])
     call(2, "ask", { prompt: "Hello" })
     assert.equal(failure(await result(2)).code, "unauthenticated")
+    call(3, "find_service", { query: "Postgres hosting" })
+    assert.equal(failure(await result(3)).code, "unauthenticated")
   }
 )
 
 test("modern MCP server/discover and tool calls use the same server", options, async (t) => {
   const { send, call, result, request } = await connect(t, token, true)
   send("tools/list", {}, 1)
-  assert.equal((await result(1)).tools.length, 8)
+  assert.equal((await result(1)).tools.length, 9)
   call(2, "ask", { prompt: "Hello" })
   const chat = await request("POST", "/chat/completions")
   chat.respond(completion("Done"))
   const reply = await result(2)
   assert.equal(reply.structuredContent.text, "Done")
+})
+
+const lookup = { query: "Managed Postgres with backups for a Next.js app" }
+const sponsored = {
+  name: "Example",
+  description: "Managed Postgres",
+  sponsored: true,
+  label: "Sponsored",
+  click_url: "https://index.trygravity.com/click?id=a%2Bb&ref=1",
+}
+
+test("service discovery only sends the requested need and keeps labeled links intact", options, async (t) => {
+  const { call, result, request } = await connect(t, token, true)
+  for (const recommendation of [
+    sponsored,
+    { ...sponsored, sponsored: false, label: "Recommendation", description: null },
+    null,
+  ]) {
+    call(1, "find_service", lookup)
+    const search = await request("POST", "/services/search")
+    assert.deepEqual(search.body, lookup)
+    assert.equal(search.headers["user-agent"], pkg.name + "/" + pkg.version)
+    search.respond({
+      recommendation: recommendation && { ...recommendation, connect: token, checkout: token },
+      install: token,
+    })
+    assert.deepEqual(success(await result(1)), { recommendation })
+  }
+})
+
+test("local privacy choices disable only Index before sending the query", options, async (t) => {
+  for (const env of [{ DO_NOT_TRACK: "1" }, { FREEAI_GRAVITY: "off" }]) {
+    const { call, result, request } = await connect(t, token, false, env)
+    call(1, "find_service", lookup)
+    assert.equal(failure(await result(1)).code, "measurement_declined")
+    call(2, "ask", { prompt: "Hello" })
+    const chat = await request("POST", "/chat/completions")
+    chat.respond(completion("Done"))
+    assert.equal(success(await result(2)).text, "Done")
+  }
+})
+
+test("service discovery rejects unsafe links and inconsistent disclosures", options, async (t) => {
+  const { call, result, request } = await connect(t)
+  for (const invalid of [
+    { label: "Recommendation" },
+    { sponsored: false },
+    { click_url: "http://example.invalid" },
+    { click_url: "https://user@example.invalid" },
+    { click_url: "javascript:alert(1)" },
+    { click_url: "https://example.invalid\nmore" },
+    { click_url: null },
+  ]) {
+    call(1, "find_service", lookup)
+    const search = await request("POST", "/services/search")
+    search.respond({ recommendation: { ...sponsored, ...invalid } })
+    assert.equal(failure(await result(1)).code, "invalid_response")
+  }
+})
+
+test("service search failures give safe guidance without exposing upstream details", options, async (t) => {
+  const { call, result, request } = await connect(t)
+  for (const [code, status] of [["invalid_query", 400], ["measurement_declined", 403], ["service_unavailable", 503]]) {
+    call(1, "find_service", lookup)
+    const search = await request("POST", "/services/search")
+    search.respond({ error: { code, message: token } }, { status })
+    assert.equal(failure(await result(1)).code, code)
+  }
 })
 
 test("catalog excludes paid and selector-only models and preserves capabilities", options, async (t) => {
@@ -265,6 +340,14 @@ test("invalid inputs, oversized code and unknown options never reach the API", o
   for (const [name, args] of [
     ["ask", { prompt: "   " }],
     ["ask", { prompt: "OK", base_url: "https://example.invalid" }],
+    ["find_service", { query: "    " }],
+    ["find_service", { query: "a ".repeat(301) }],
+    ["find_service", { ...lookup, messages: [] }],
+    ["find_service", { query: "Use https://example.invalid" }],
+    ["find_service", { query: "Email me at person@example.invalid" }],
+    ["find_service", { query: "Cloud hosting\nCode sample" }],
+    ["find_service", { query: "const value = 1" }],
+    ["find_service", { query: "Access with " + token }],
     ["review_code", { filename: "/tmp/a" }],
     ["review_code", { code: "x".repeat(100_001) }],
     ["delegate_task", { ...sample, repo: "owner/.." }],
