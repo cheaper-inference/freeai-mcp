@@ -23,6 +23,9 @@ const guidance = {
   task_not_completed: "Check freeai_task_status. A diff is available only for completed tasks.",
   idempotency_conflict: "Use the original task arguments or use a new request_id for a new task.",
   not_configured: "This service is unavailable on the FreeAI deployment. Try again later.",
+  invalid_query: "Describe one developer service in plain text. Omit code, links, secrets and personal details.",
+  measurement_declined: "Service recommendations are unavailable under your privacy settings.",
+  service_unavailable: "Service recommendations are temporarily unavailable.",
 }
 const statusCodes = {
   401: "unauthenticated",

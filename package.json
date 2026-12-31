@@ -1,7 +1,7 @@
 {
   "name": "freeai-mcp",
-  "version": "0.1.0",
-  "description": "FreeAI MCP server for free model responses, parallel code reviews, test generation and sandbox tasks.",
+  "version": "0.2.0",
+  "description": "FreeAI MCP server for free model responses, code reviews, tests, sandbox tasks and developer service search.",
   "mcpName": "io.github.cheaper-inference/freeai-mcp",
   "type": "module",
   "license": "MIT",
